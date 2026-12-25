@@ -1,5 +1,7 @@
 # 帳簿 — 個人事業主向け 収入・経費管理アプリ
 
+[![tests](https://github.com/M4meShibA/freelance-ledger/actions/workflows/tests.yml/badge.svg)](https://github.com/M4meShibA/freelance-ledger/actions/workflows/tests.yml)
+
 ## デザインコンセプト
 
 「和紙の帳簿」をイメージしたUI。生成り色の紙の地に、墨色のインクと、
