@@ -38,7 +38,7 @@ public class SummaryController {
 
         YearlySummary yearlySummary = summaryService.getYearlySummary(user, targetYear);
         TaxEstimate taxEstimate = taxEstimationService.estimate(
-                yearlySummary.getTotalIncome(), yearlySummary.getTotalExpense());
+                targetYear, yearlySummary.getTotalIncome(), yearlySummary.getTotalExpense());
 
         // グラフ描画用に、月ごとの金額のうち最大値を求めておく(棒の高さをパーセントに換算するため)
         java.math.BigDecimal maxAmount = yearlySummary.getMonths().stream()
@@ -64,7 +64,7 @@ public class SummaryController {
 
         YearlySummary yearlySummary = summaryService.getYearlySummary(user, targetYear);
         TaxEstimate taxEstimate = taxEstimationService.estimate(
-                yearlySummary.getTotalIncome(), yearlySummary.getTotalExpense());
+                targetYear, yearlySummary.getTotalIncome(), yearlySummary.getTotalExpense());
 
         byte[] pdf = pdfReportService.generateAnnualReport(targetYear, yearlySummary, taxEstimate);
 

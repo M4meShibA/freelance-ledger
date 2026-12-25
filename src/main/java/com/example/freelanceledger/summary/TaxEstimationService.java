@@ -14,8 +14,11 @@ import java.math.RoundingMode;
  *
  * 前提にしている簡易ルール:
  * - 青色申告特別控除: 65万円(電子申告を行う場合)を一律で適用
- * - 基礎控除: 48万円(所得税)/ 43万円(住民税) ※所得2,400万円以下の場合
- * - 所得税: 国税庁の速算表(2024年分の税率・控除額)を使用
+ * - 所得は事業所得だけとみなす(合計所得金額 = 収入 - 経費 - 青色申告特別控除)
+ * - 基礎控除(所得税): 対象の年と合計所得金額に応じて決める
+ *   (国税庁 タックスアンサー No.1199 / 令和8年4月1日現在法令等。2020年分以後に対応)
+ * - 基礎控除(住民税): 43万円 ※合計所得金額2,400万円以下の場合
+ * - 所得税: 国税庁の速算表(タックスアンサー No.2260)を使用。復興特別所得税は含めていない
  * - 住民税: 所得割 10%(市区町村民税6% + 道府県民税4%)の概算のみ
  *   (均等割は含めていない)
  * - 国民健康保険料: 所得割を概算10%として計算(自治体により大きく異なる)
@@ -24,18 +27,20 @@ import java.math.RoundingMode;
 public class TaxEstimationService {
 
     private static final BigDecimal BLUE_RETURN_DEDUCTION = new BigDecimal("650000");
-    private static final BigDecimal INCOME_TAX_BASIC_DEDUCTION = new BigDecimal("480000");
     private static final BigDecimal RESIDENT_TAX_BASIC_DEDUCTION = new BigDecimal("430000");
     private static final BigDecimal RESIDENT_TAX_RATE = new BigDecimal("0.10");
     private static final BigDecimal NATIONAL_HEALTH_INSURANCE_RATE = new BigDecimal("0.10");
 
-    public TaxEstimate estimate(BigDecimal grossIncome, BigDecimal totalExpense) {
+    /** @param year 計算の対象となる年(西暦)。基礎控除の額を決めるのに使う */
+    public TaxEstimate estimate(int year, BigDecimal grossIncome, BigDecimal totalExpense) {
         BigDecimal businessProfit = grossIncome.subtract(totalExpense).max(BigDecimal.ZERO);
 
-        // 所得税の課税所得 = 事業所得 - 青色申告特別控除 - 基礎控除
-        BigDecimal incomeTaxableIncome = businessProfit
-                .subtract(BLUE_RETURN_DEDUCTION)
-                .subtract(INCOME_TAX_BASIC_DEDUCTION)
+        // 合計所得金額(青色申告特別控除を引いた後の額)。基礎控除の額はこれで決まる
+        BigDecimal totalIncomeAmount = businessProfit.subtract(BLUE_RETURN_DEDUCTION).max(BigDecimal.ZERO);
+
+        // 所得税の課税所得 = 合計所得金額 - 基礎控除
+        BigDecimal incomeTaxableIncome = totalIncomeAmount
+                .subtract(incomeTaxBasicDeduction(year, totalIncomeAmount))
                 .max(BigDecimal.ZERO);
 
         BigDecimal incomeTax = calculateIncomeTax(incomeTaxableIncome);
@@ -59,7 +64,42 @@ public class TaxEstimationService {
     }
 
     /**
-     * 所得税の速算表による概算計算(2024年分の税率区分を使用)。
+     * 所得税の基礎控除。年と合計所得金額によって変わる。
+     * 出典: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm
+     */
+    private BigDecimal incomeTaxBasicDeduction(int year, BigDecimal totalIncomeAmount) {
+        // 2,350万円を超える人の控除額は、どの年も同じ
+        if (isOver(totalIncomeAmount, 25_000_000)) return BigDecimal.ZERO;
+        if (isOver(totalIncomeAmount, 24_500_000)) return new BigDecimal("160000");
+        if (isOver(totalIncomeAmount, 24_000_000)) return new BigDecimal("320000");
+        if (isOver(totalIncomeAmount, 23_500_000)) return new BigDecimal("480000");
+
+        if (year <= 2024) { // 令和6年分以前
+            return new BigDecimal("480000");
+        }
+        if (year == 2025) { // 令和7年分
+            if (isOver(totalIncomeAmount, 6_550_000)) return new BigDecimal("580000");
+            if (isOver(totalIncomeAmount, 4_890_000)) return new BigDecimal("630000");
+            if (isOver(totalIncomeAmount, 3_360_000)) return new BigDecimal("680000");
+            if (isOver(totalIncomeAmount, 1_320_000)) return new BigDecimal("880000");
+            return new BigDecimal("950000");
+        }
+        if (year <= 2027) { // 令和8年分・令和9年分
+            if (isOver(totalIncomeAmount, 6_550_000)) return new BigDecimal("620000");
+            if (isOver(totalIncomeAmount, 4_890_000)) return new BigDecimal("670000");
+            return new BigDecimal("1040000");
+        }
+        // 令和10年分以後
+        if (isOver(totalIncomeAmount, 1_320_000)) return new BigDecimal("620000");
+        return new BigDecimal("990000");
+    }
+
+    private static boolean isOver(BigDecimal amount, long limit) {
+        return amount.compareTo(BigDecimal.valueOf(limit)) > 0;
+    }
+
+    /**
+     * 所得税の速算表による概算計算。
      * 課税所得(千円未満切り捨て)に税率を掛け、控除額を引く方式。
      */
     private BigDecimal calculateIncomeTax(BigDecimal taxableIncome) {
